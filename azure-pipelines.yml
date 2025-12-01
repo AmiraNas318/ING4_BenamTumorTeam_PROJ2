@@ -1,0 +1,68 @@
+trigger:
+- main
+
+resources:
+- repo: self
+
+variables:
+  tag: '$(Build.BuildId)'
+
+stages:
+- stage: Test
+  displayName: Run Tests
+  jobs:
+  - job: pytest
+    displayName: Run pytest
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+
+    
+    - task: UsePythonVersion@0
+      inputs:
+        versionSpec: '3.12'
+        addToPath: true
+
+    
+    - script: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+      displayName: Install dependencies
+
+    
+    - script: |
+        pytest --maxfail=1 --disable-warnings -q
+      displayName: Run pytest
+
+
+- stage: Build
+  displayName: Build Docker images
+  dependsOn: Test
+  condition: succeeded()   
+
+  jobs:
+  - job: Build
+    displayName: Build Docker Images
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+
+    
+    - task: Docker@2
+      displayName: Build server image
+      inputs:
+        command: build
+        dockerfile: '$(Build.SourcesDirectory)/Dockerfile.server'
+        repository: 'yourdockerhub/brain-tumor-server'
+        tags: |
+          $(tag)
+
+    
+    - task: Docker@2
+      displayName: Build streamlit image
+      inputs:
+        command: build
+        dockerfile: '$(Build.SourcesDirectory)/Dockerfile.streamlit'
+        repository: 'yourdockerhub/brain-tumor-streamlit'
+        tags: |
+          $(tag)
