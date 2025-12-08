@@ -6,6 +6,8 @@ resources:
 
 variables:
   tag: '$(Build.BuildId)'
+  dockerHubUser: 'mschabane'
+  service: 'dockerServiceConnection'
 
 stages:
 - stage: Test
@@ -15,54 +17,66 @@ stages:
     displayName: Run pytest
     pool:
       vmImage: ubuntu-latest
-    steps:
 
-    
+    steps:
     - task: UsePythonVersion@0
       inputs:
         versionSpec: '3.12'
         addToPath: true
 
-    
     - script: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
       displayName: Install dependencies
 
-    
     - script: |
         pytest --maxfail=1 --disable-warnings -q
       displayName: Run pytest
 
 
+
 - stage: Build
-  displayName: Build Docker images
+  displayName: Build & Push Docker Images
   dependsOn: Test
-  condition: succeeded()   
+  condition: succeeded()
 
   jobs:
-  - job: Build
-    displayName: Build Docker Images
+  - job: BuildImages
+    displayName: Build and Push Docker Images
     pool:
       vmImage: ubuntu-latest
+
     steps:
 
     
     - task: Docker@2
-      displayName: Build server image
+      displayName: Login to Docker Hub
       inputs:
-        command: build
-        dockerfile: '$(Build.SourcesDirectory)/Dockerfile.server'
-        repository: 'brain-tumor-server'
-        tags: |
-          $(tag)
+        command: login
+        containerRegistry: $(service)
+
 
     
     - task: Docker@2
-      displayName: Build streamlit image
+      displayName: Build & Push brain-tumor-server
       inputs:
-        command: build
-        dockerfile: '$(Build.SourcesDirectory)/Dockerfile.streamlit'
-        repository: 'brain-tumor-streamlit'
+        command: buildAndPush
+        repository: '$(dockerHubUser)/brain-tumor-server-app'
+        dockerfile: '$(Build.SourcesDirectory)/Dockerfile.server'
+        containerRegistry: $(service)
         tags: |
           $(tag)
+          latest
+
+
+    
+    - task: Docker@2
+      displayName: Build & Push brain-tumor-streamlit
+      inputs:
+        command: buildAndPush
+        repository: '$(dockerHubUser)/brain-tumor-streamlit-app'
+        dockerfile: '$(Build.SourcesDirectory)/Dockerfile.streamlit'
+        containerRegistry: $(service)
+        tags: |
+          $(tag)
+          latest
